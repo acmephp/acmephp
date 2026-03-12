@@ -101,7 +101,7 @@ class AcmeClient implements AcmeClientInterface
         return $client->request('POST', $account, $client->signKidPayload($account, $account, null));
     }
 
-    public function requestOrder(array $domains): CertificateOrder
+    public function requestOrder(array $domains, string $profile = 'classic'): CertificateOrder
     {
         Assert::allStringNotEmpty($domains, 'requestOrder::$domains expected a list of strings. Got: %s');
 
@@ -115,6 +115,7 @@ class AcmeClient implements AcmeClientInterface
                 },
                 array_values($domains)
             ),
+            'profile' => $profile, // or 'tlsserver', 'shortlived', etc.
         ];
 
         $client = $this->getHttpClient();
