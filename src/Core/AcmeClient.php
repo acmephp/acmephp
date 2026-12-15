@@ -277,7 +277,9 @@ class AcmeClient implements AcmeClientInterface
             $revocationReason = RevocationReason::createDefaultReason();
         }
 
-        openssl_x509_export(openssl_x509_read($certificate->getPEM()), $formattedPem);
+        if (!openssl_x509_export($certificate->getPEM(), $formattedPem) || !\is_string($formattedPem)) {
+            throw new CertificateRevocationException(sprintf('Unable to read the certificate to revoke: %s', openssl_error_string()));
+        }
 
         $formattedPem = str_ireplace('-----BEGIN CERTIFICATE-----', '', $formattedPem);
         $formattedPem = str_ireplace('-----END CERTIFICATE-----', '', $formattedPem);

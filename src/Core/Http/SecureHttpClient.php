@@ -189,7 +189,7 @@ class SecureHttpClient
      * Send a request encoded in the format defined by the ACME protocol
      * and its content (optionally parsed as JSON).
      *
-     * @return array|string Array of parsed JSON if $returnJson = true, string otherwise
+     * @return ($returnJson is true ? array : string) Array of parsed JSON if $returnJson = true, string otherwise
      *
      * @throws AcmeCoreClientException when an error occured during response parsing
      * @throws ExpectedJsonException   when $returnJson = true and the response is not valid JSON

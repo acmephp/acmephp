@@ -4,7 +4,7 @@ includes:
 parameters:
     level: 7
     excludePaths:
-        - src/Core/vendor
+        - src/Core/vendor (?)
     paths:
         - src
 

@@ -176,7 +176,11 @@ class LibDnsResolver implements DnsResolverInterface
         $request->isRecursionDesired(true);
 
         // Send request
-        $socket = stream_socket_client(sprintf('udp://'.$nameServer.':53'));
+        $socket = stream_socket_client('udp://'.$nameServer.':53');
+        if (false === $socket) {
+            throw new AcmeDnsResolutionException(sprintf('Unable to connect to ServerName %s', $nameServer));
+        }
+
         stream_socket_sendto($socket, $this->encoder->encode($request));
 
         $r = [$socket];
