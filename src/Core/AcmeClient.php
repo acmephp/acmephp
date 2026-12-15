@@ -130,6 +130,11 @@ class AcmeClient implements AcmeClientInterface
             $authorizationsResponse = $client->request('POST', $authorizationEndpoint, $client->signKidPayload($authorizationEndpoint, $this->getResourceAccount(), null));
             $domain = (empty($authorizationsResponse['wildcard']) ? '' : '*.').$authorizationsResponse['identifier']['value'];
             foreach ($authorizationsResponse['challenges'] as $challenge) {
+                // Some challenge types (e.g. dns-persist-01) have no token: no solver can handle them, so ignore them.
+                if (!isset($challenge['token'])) {
+                    continue;
+                }
+
                 $authorizationsChallenges[$domain][] = $this->createAuthorizationChallenge($authorizationsResponse['identifier']['value'], $challenge);
             }
         }
@@ -152,6 +157,11 @@ class AcmeClient implements AcmeClientInterface
             $authorizationsResponse = $client->request('POST', $authorizationEndpoint, $client->signKidPayload($authorizationEndpoint, $this->getResourceAccount(), null));
             $domain = (empty($authorizationsResponse['wildcard']) ? '' : '*.').$authorizationsResponse['identifier']['value'];
             foreach ($authorizationsResponse['challenges'] as $challenge) {
+                // Some challenge types (e.g. dns-persist-01) have no token: no solver can handle them, so ignore them.
+                if (!isset($challenge['token'])) {
+                    continue;
+                }
+
                 $authorizationsChallenges[$domain][] = $this->createAuthorizationChallenge($authorizationsResponse['identifier']['value'], $challenge);
             }
         }
