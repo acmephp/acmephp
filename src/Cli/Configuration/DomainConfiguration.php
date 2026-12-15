@@ -23,11 +23,7 @@ class DomainConfiguration implements ConfigurationInterface
     public function getConfigTreeBuilder(): TreeBuilder
     {
         $treeBuilder = new TreeBuilder('acmephp');
-        if (method_exists(TreeBuilder::class, 'getRootNode')) {
-            $rootNode = $treeBuilder->getRootNode();
-        } else {
-            $rootNode = $treeBuilder->root('acmephp');
-        }
+        $rootNode = $treeBuilder->getRootNode();
 
         $rootNode
             ->beforeNormalization()
@@ -101,11 +97,7 @@ class DomainConfiguration implements ConfigurationInterface
 
     private function createDefaultsSection()
     {
-        if (method_exists(TreeBuilder::class, 'getRootNode')) {
-            $rootNode = (new TreeBuilder('defaults'))->getRootNode();
-        } else {
-            $rootNode = (new TreeBuilder())->root('defaults');
-        }
+        $rootNode = (new TreeBuilder('defaults'))->getRootNode();
 
         $rootNode
             ->info('Default configurations overridable by each certificate section.')
@@ -128,11 +120,7 @@ class DomainConfiguration implements ConfigurationInterface
 
     private function createSolverSection()
     {
-        if (method_exists(TreeBuilder::class, 'getRootNode')) {
-            $rootNode = (new TreeBuilder('solver'))->getRootNode();
-        } else {
-            $rootNode = (new TreeBuilder())->root('solver');
-        }
+        $rootNode = (new TreeBuilder('solver'))->getRootNode();
 
         return $rootNode
             ->info('Challenge\'s solver configuration.')
@@ -148,11 +136,7 @@ class DomainConfiguration implements ConfigurationInterface
 
     private function createDistinguishedNameSection()
     {
-        if (method_exists(TreeBuilder::class, 'getRootNode')) {
-            $rootNode = (new TreeBuilder('distinguished_name'))->getRootNode();
-        } else {
-            $rootNode = (new TreeBuilder())->root('distinguished_name');
-        }
+        $rootNode = (new TreeBuilder('distinguished_name'))->getRootNode();
 
         return $rootNode
             ->info('Distinguished Name (or a DN) informations.')
@@ -199,11 +183,7 @@ class DomainConfiguration implements ConfigurationInterface
 
     private function createCertificatesSection()
     {
-        if (method_exists(TreeBuilder::class, 'getRootNode')) {
-            $rootNode = (new TreeBuilder('certificates'))->getRootNode();
-        } else {
-            $rootNode = (new TreeBuilder())->root('certificates');
-        }
+        $rootNode = (new TreeBuilder('certificates'))->getRootNode();
 
         return $rootNode
             ->prototype('array')
