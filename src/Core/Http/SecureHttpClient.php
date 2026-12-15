@@ -237,7 +237,7 @@ class SecureHttpClient
             return $request;
         };
 
-        for ($retries = 0; ; ++$retries) {
+        for ($retries = 0;; ++$retries) {
             try {
                 $call($data);
 
