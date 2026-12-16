@@ -12,6 +12,7 @@
 namespace Tests\AcmePhp\Core\Http;
 
 use AcmePhp\Core\Exception\AcmeCoreException;
+use AcmePhp\Core\Exception\Server\BadNonceServerException;
 use AcmePhp\Core\Http\Base64SafeEncoder;
 use AcmePhp\Core\Http\SecureHttpClient;
 use AcmePhp\Core\Http\ServerErrorHandler;
@@ -206,5 +207,75 @@ class SecureHttpClientTest extends TestCase
         $this->assertArrayHasKey('payload', $payload);
         $this->assertArrayHasKey('signature', $payload);
         $this->assertEquals('Zm9vYmFy', $payload['signature']);
+    }
+
+    public function testRequestIsSignedAgainWithFreshNonceAfterBadNonce()
+    {
+        $container = [];
+        $client = $this->createClientWithHistory([
+            $this->createBadNonceResponse('nonce-2'),
+            $this->createBadNonceResponse('nonce-3'),
+            new Response(200, [], json_encode(['test' => 'ok'])),
+        ], $container);
+
+        $data = $client->request('POST', '/foo', $client->signKidPayload('/foo', 'account', ['foo' => 'bar']));
+
+        $this->assertSame(['test' => 'ok'], $data);
+        $this->assertCount(3, $container);
+
+        $encoder = new Base64SafeEncoder();
+        $payloads = array_map(static function (array $transaction) {
+            return json_decode((string) $transaction['request']->getBody(), true);
+        }, $container);
+        $protected = array_map(static function (array $payload) use ($encoder) {
+            return json_decode($encoder->decode($payload['protected']), true);
+        }, $payloads);
+
+        $this->assertSame('nonce-2', $protected[1]['nonce']);
+        $this->assertSame('nonce-3', $protected[2]['nonce']);
+
+        foreach ([1, 2] as $retry) {
+            $this->assertSame('account', $protected[$retry]['kid']);
+            $this->assertSame('/foo', $protected[$retry]['url']);
+            $this->assertSame($payloads[0]['payload'], $payloads[$retry]['payload']);
+            $this->assertNotSame($payloads[0]['signature'], $payloads[$retry]['signature']);
+        }
+    }
+
+    public function testRequestStopsRetryingWhenNonceIsAlwaysRejected()
+    {
+        $container = [];
+        $client = $this->createClientWithHistory(array_fill(0, 10, $this->createBadNonceResponse('nonce')), $container);
+
+        try {
+            $client->request('POST', '/foo', $client->signKidPayload('/foo', 'account', ['foo' => 'bar']));
+            $this->fail('A BadNonceServerException was expected');
+        } catch (BadNonceServerException $e) {
+            // The first request and 5 retries
+            $this->assertCount(6, $container);
+        }
+    }
+
+    private function createBadNonceResponse(string $freshNonce): Response
+    {
+        return new Response(400, ['Replay-Nonce' => $freshNonce], json_encode([
+            'type' => 'urn:ietf:params:acme:error:badNonce',
+            'detail' => 'JWS has an invalid anti-replay nonce',
+        ]));
+    }
+
+    private function createClientWithHistory(array $responses, array &$container): SecureHttpClient
+    {
+        $stack = HandlerStack::create(new MockHandler($responses));
+        $stack->push(Middleware::history($container));
+
+        return new SecureHttpClient(
+            (new KeyPairGenerator())->generateKeyPair(),
+            new Client(['handler' => $stack]),
+            new Base64SafeEncoder(),
+            new KeyParser(),
+            new DataSigner(),
+            new ServerErrorHandler()
+        );
     }
 }

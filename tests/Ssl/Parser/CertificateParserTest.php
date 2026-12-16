@@ -134,4 +134,28 @@ IVpfS/F2WV6y/Oh2mPNGqplqZpGjng==
         $this->assertNull($result->getIssuer());
         $this->assertFalse($result->isSelfSigned());
     }
+
+    public function testParseWithoutSubjectCNUsesFirstAlternativeName()
+    {
+        $result = $this->service->parse(
+            new Certificate(
+                '
+-----BEGIN CERTIFICATE-----
+MIIBfzCCASSgAwIBAgIUDFbVmjjqk6IMQmo04nQRCs+o7SUwCgYIKoZIzj0EAwIw
+ADAeFw0yNjEyMTYxMDM1MTVaFw0zNjEyMTMxMDM1MTVaMAAwWTATBgcqhkjOPQIB
+BggqhkjOPQMBBwNCAATQpYV2DaOExBkGNq6qjFeSvbgyKNKVWHCG2axR0loIXO2J
+y55WCUIebT2kJ1HK4EBTVH2Hy2zQJGAKJssIhVC4o3wwejAdBgNVHQ4EFgQUgrEY
+biM460k8BPCDO0ZArlC4y50wHwYDVR0jBBgwFoAUgrEYbiM460k8BPCDO0ZArlC4
+y50wDwYDVR0TAQH/BAUwAwEB/zAnBgNVHREEIDAeggthY21lcGhwLmNvbYIPd3d3
+LmFjbWVwaHAuY29tMAoGCCqGSM49BAMCA0kAMEYCIQDyipgFDWMDYoI9by6oOUEr
+Cy/mmEQYBVG2TNCBOfehlAIhAK304EO9Jrpnzmyi/9ndA86D3gbFe+cUb9BbPtqA
+clBH
+-----END CERTIFICATE-----
+'
+            )
+        );
+
+        $this->assertSame('acmephp.com', $result->getSubject());
+        $this->assertSame(['acmephp.com', 'www.acmephp.com'], $result->getSubjectAlternativeNames());
+    }
 }
