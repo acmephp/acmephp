@@ -1,0 +1,199 @@
+services:
+    # Overridden by the commands
+    input:
+        class: Symfony\Component\Console\Output\NullOutput
+    output:
+        class: Symfony\Component\Console\Output\NullOutput
+
+    # CLI logger (different output according to verbosity)
+    cli_logger.handler:
+        class: AcmePhp\Cli\Monolog\ConsoleHandler
+        arguments: ['@output']
+    cli_logger:
+        class: Monolog\Logger
+        arguments: ['acmephp', ['@cli_logger.handler']]
+
+    # SSL
+    ssl.private_key_generator:
+        class: AcmePhp\Ssl\Generator\ChainPrivateKeyGenerator
+        arguments: [['@ssl.rsa_key_generator', '@ssl.ec_key_generator']]
+    ssl.rsa_key_generator:
+        class: AcmePhp\Ssl\Generator\RsaKey\RsaKeyGenerator
+    ssl.ec_key_generator:
+        class: AcmePhp\Ssl\Generator\EcKey\EcKeyGenerator
+    ssl.key_pair_generator:
+        class: AcmePhp\Ssl\Generator\KeyPairGenerator
+        arguments: ['@ssl.private_key_generator']
+    ssl.certificate_parser:
+        class: AcmePhp\Ssl\Parser\CertificateParser
+    ssl.key_parser:
+        class: AcmePhp\Ssl\Parser\KeyParser
+    ssl.csr_signer:
+        class: AcmePhp\Ssl\Signer\CertificateRequestSigner
+    ssl.data_signer:
+        class: AcmePhp\Ssl\Signer\DataSigner
+
+    # Core
+    http.raw_client:
+        class: GuzzleHttp\Client
+    http.base64_encoder:
+        class: AcmePhp\Core\Http\Base64SafeEncoder
+    http.server_error_handler:
+        class: AcmePhp\Core\Http\ServerErrorHandler
+    http.client_factory:
+        class: AcmePhp\Core\Http\SecureHttpClientFactory
+        arguments:
+            - '@http.raw_client'
+            - '@http.base64_encoder'
+            - '@ssl.key_parser'
+            - '@ssl.data_signer'
+            - '@http.server_error_handler'
+
+    # Serializer
+    serializer.pem_normalizer:
+        class: AcmePhp\Cli\Serializer\PemNormalizer
+    serializer.object_normalizer:
+        class: Symfony\Component\Serializer\Normalizer\ObjectNormalizer
+    serializer.pem_encoder:
+        class: AcmePhp\Cli\Serializer\PemEncoder
+    serializer.json_encoder:
+        class: Symfony\Component\Serializer\Encoder\JsonEncoder
+    serializer:
+        class: Symfony\Component\Serializer\Serializer
+        arguments:
+            - ['@serializer.pem_normalizer', '@serializer.object_normalizer']
+            - ['@serializer.pem_encoder', '@serializer.json_encoder']
+
+    # Repository
+    repository.storage:
+        class: League\Flysystem\Filesystem
+        arguments:
+            - !service
+                class: League\Flysystem\Local\LocalFilesystemAdapter
+                arguments: ['%app.storage_directory%']
+    repository:
+        class: AcmePhp\Cli\Repository\Repository
+        arguments: ['@serializer', '@repository.storage']
+
+    # Actions
+    acmephp.action.build_nginxproxy:
+        class: AcmePhp\Cli\Action\BuildNginxProxyAction
+        arguments: ['@repository']
+        tags: [{ name: acmephp.action, alias: build_nginxproxy }]
+    acmephp.action.mirror_file:
+        class: AcmePhp\Cli\Action\FilesystemAction
+        arguments: ['@repository.storage', '@acmephp.filesystem_factory.locator']
+        tags: [{ name: acmephp.action, alias: mirror_file }]
+    acmephp.action.install_aws_elb:
+        class: AcmePhp\Cli\Action\InstallAwsElbAction
+        arguments: ['@aws.client_factory']
+        tags: [{ name: acmephp.action, alias: install_aws_elb }]
+    acmephp.action.install_cpanel:
+        class: AcmePhp\Cli\Action\InstallCPanelAction
+        arguments: ['@http.raw_client']
+        tags: [{ name: acmephp.action, alias: install_cpanel }]
+    acmephp.action.install_aws_elbv2:
+        class: AcmePhp\Cli\Action\InstallAwsElbv2Action
+        arguments: ['@aws.client_factory']
+        tags: [{ name: acmephp.action, alias: install_aws_elbv2 }]
+    acmephp.action.push_rancher:
+        class: AcmePhp\Cli\Action\PushRancherAction
+        arguments: ['@http.raw_client']
+        tags: [{ name: acmephp.action, alias: push_rancher }]
+    acmephp.action.install_aliyun_cdn:
+        class: AcmePhp\Cli\Action\InstallAliyunCdnAction
+        tags: [{ name: acmephp.action, alias: install_aliyun_cdn }]
+    acmephp.action.install_aliyun_waf:
+        class: AcmePhp\Cli\Action\InstallAliyunWafAction
+        tags: [{ name: acmephp.action, alias: install_aliyun_waf }]
+    acmephp.action.locator:
+        class: Symfony\Component\DependencyInjection\ServiceLocator
+        arguments: [[]]
+        tags: [{ name: acmephp.service_locator, tag: acmephp.action }]
+
+    # Challenge solving
+    acmephp.challenge_solver.http:
+        class: AcmePhp\Core\Challenge\Http\SimpleHttpSolver
+        arguments: ['@challenge_extractor.http', '@output']
+        tags: [{ name: acmephp.challenge_solver, alias: http }]
+    acmephp.challenge_solver.http-file:
+        class: AcmePhp\Core\Challenge\Http\FilesystemSolver
+        arguments: ['@acmephp.filesystem_factory.locator', '@challenge_extractor.http']
+        tags: [{ name: acmephp.challenge_solver, alias: http-file }]
+    acmephp.challenge_solver.dns:
+        class: AcmePhp\Core\Challenge\Dns\SimpleDnsSolver
+        arguments: ['@challenge_extractor.dns', '@output']
+        tags: [{ name: acmephp.challenge_solver, alias: dns }]
+    acmephp.challenge_solver.route53:
+        class: AcmePhp\Core\Challenge\Dns\Route53Solver
+        arguments:
+            - '@challenge_extractor.dns'
+            - !service
+                class: Aws\Route53\Route53Client
+                # region parameter is compulsory but the service is global and the value don't matter
+                arguments: [{ region: 'eu-west-1', version: '2013-04-01' }]
+        calls:
+            - [setLogger, ['@cli_logger']]
+        tags: [{ name: acmephp.challenge_solver, alias: route53 }]
+    acmephp.challenge_solver.gandi:
+        class: AcmePhp\Core\Challenge\Dns\GandiSolver
+        arguments: ['@challenge_extractor.dns', '@http.raw_client']
+        calls:
+            - [setLogger, ['@cli_logger']]
+        tags: [{ name: acmephp.challenge_solver, alias: gandi }]
+    acmephp.challenge_solver.mock_server:
+        class: AcmePhp\Core\Challenge\Http\MockServerHttpSolver
+        tags: [{ name: acmephp.challenge_solver, alias: mock-server }]
+    acmephp.challenge_solver.locator:
+        class: Symfony\Component\DependencyInjection\ServiceLocator
+        arguments: [[]]
+        tags: [{ name: acmephp.service_locator, tag: acmephp.challenge_solver }]
+    challenge_extractor.http:
+        class: AcmePhp\Core\Challenge\Http\HttpDataExtractor
+    challenge_extractor.dns:
+        class: AcmePhp\Core\Challenge\Dns\DnsDataExtractor
+        arguments: ['@http.base64_encoder']
+
+    # Filesystem
+    acmephp.filesystem_factory.locator:
+        class: Symfony\Component\DependencyInjection\ServiceLocator
+        arguments: [[]]
+        tags: [{ name: acmephp.service_locator, tag: acmephp.filesystem_factory }]
+    acmephp.filesystem_factory.ftp:
+        class: AcmePhp\Core\Filesystem\Adapter\FlysystemFtpFactory
+        tags: [{ name: acmephp.filesystem_factory, alias: ftp }]
+    acmephp.filesystem_factory.sftp:
+        class: AcmePhp\Core\Filesystem\Adapter\FlysystemSftpFactory
+        tags: [{ name: acmephp.filesystem_factory, alias: sftp }]
+    acmephp.filesystem_factory.local:
+        class: AcmePhp\Core\Filesystem\Adapter\FlysystemLocalFactory
+        tags: [{ name: acmephp.filesystem_factory, alias: local }]
+
+    # Challenge validation
+    challenge_validator.http:
+        class: AcmePhp\Core\Challenge\WaitingValidator
+        arguments:
+            - !service
+                class: AcmePhp\Core\Challenge\Http\HttpValidator
+                arguments: ['@challenge_extractor.http', '@http.raw_client']
+    challenge_validator.dns:
+        class: AcmePhp\Core\Challenge\WaitingValidator
+        arguments:
+            - !service
+                class: AcmePhp\Core\Challenge\Dns\DnsValidator
+                arguments: ['@challenge_extractor.dns', '@challenge_validator.dns.resolver']
+    challenge_validator.dns.resolver.simple:
+        class: AcmePhp\Core\Challenge\Dns\SimpleDnsResolver
+    challenge_validator.dns.resolver.libdns:
+        class: AcmePhp\Core\Challenge\Dns\LibDnsResolver
+        calls:
+            - [setLogger, ['@cli_logger']]
+    challenge_validator.mock:
+        class: AcmePhp\Core\Challenge\Http\MockHttpValidator
+    challenge_validator:
+        class: AcmePhp\Core\Challenge\ChainValidator
+        arguments: [['@challenge_validator.mock', '@challenge_validator.http', '@challenge_validator.dns']]
+
+    # External services
+    aws.client_factory:
+        class: AcmePhp\Cli\Aws\ClientFactory

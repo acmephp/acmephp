@@ -37,7 +37,7 @@ class AcmeClientTest extends AbstractFunctionnalTest
     {
         yield 'rsa1024' => [new RsaKeyOption(1024), false];
         yield 'rsa1024-alternate' => [new RsaKeyOption(1024), true];
-        yield 'rsa4098' => [new RsaKeyOption(4098), false];
+        yield 'rsa4096' => [new RsaKeyOption(4096), false];
         yield 'ecprime256v1' => [new EcKeyOption('prime256v1'), false];
         yield 'ecsecp384r1' => [new EcKeyOption('secp384r1'), false];
     }

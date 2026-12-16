@@ -24,7 +24,7 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\DependencyInjection\Argument\ServiceClosureArgument;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
-use Symfony\Component\DependencyInjection\Loader\XmlFileLoader;
+use Symfony\Component\DependencyInjection\Loader\YamlFileLoader;
 use Symfony\Component\DependencyInjection\Reference;
 
 /**
@@ -103,8 +103,8 @@ abstract class AbstractCommand extends Command
         $this->container->setParameter('app.storage_directory', $this->getApplication()->getStorageDirectory());
 
         // Load services
-        $loader = new XmlFileLoader($this->container, new FileLocator(__DIR__.'/../Resources'));
-        $loader->load('services.xml');
+        $loader = new YamlFileLoader($this->container, new FileLocator(__DIR__.'/../Resources'));
+        $loader->load('services.yaml');
 
         foreach ($this->container->findTaggedServiceIds('acmephp.service_locator') as $locatorId => $locatorTags) {
             if (!isset($locatorTags[0]['tag'])) {

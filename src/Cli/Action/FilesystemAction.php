@@ -77,12 +77,6 @@ class FilesystemAction extends AbstractAction
 
     private function mirrorFile(string $path, FilesystemInterface $filesystem)
     {
-        $storageContent = $this->storage->read($path);
-
-        if (!\is_string($storageContent)) {
-            throw new \RuntimeException(sprintf('File %s could not be read on storage storage', $path));
-        }
-
-        $filesystem->write($path, $storageContent);
+        $filesystem->write($path, $this->storage->read($path));
     }
 }

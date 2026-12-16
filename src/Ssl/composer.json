@@ -36,7 +36,7 @@
         "ext-hash": "*",
         "ext-openssl": "*",
         "lib-openssl": ">=0.9.8",
-        "webmozart/assert": "^1.0"
+        "webmozart/assert": "^1.0 || ^2.0"
     },
     "config": {
         "sort-packages": true

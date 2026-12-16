@@ -82,11 +82,6 @@ EOL;
                 ]
             );
 
-            // PHP 8 automatically frees the key instance and deprecates the function
-            if (\PHP_VERSION_ID < 80000) {
-                openssl_free_key($resource);
-            }
-
             if (!$csr) {
                 throw new CSRSigningException(sprintf('OpenSSL CSR signing failed with error: %s', openssl_error_string()));
             }
@@ -118,8 +113,8 @@ EOL;
         if (null !== $organizationUnitName = $distinguishedName->getOrganizationalUnitName()) {
             $payload['organizationalUnitName'] = $organizationUnitName;
         }
-        if (null !== $commonName = $distinguishedName->getCommonName()) {
-            $payload['commonName'] = $commonName;
+        if (strlen($distinguishedName->getCommonName()) <= 64) {
+            $payload['commonName'] = $distinguishedName->getCommonName();
         }
         if (null !== $emailAddress = $distinguishedName->getEmailAddress()) {
             $payload['emailAddress'] = $emailAddress;
