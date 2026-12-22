@@ -18,7 +18,9 @@ use AcmePhp\Core\Http\SecureHttpClient;
 use AcmePhp\Core\Http\ServerErrorHandler;
 use AcmePhp\Core\Protocol\ExternalAccount;
 use AcmePhp\Ssl\Generator\KeyPairGenerator;
+use AcmePhp\Ssl\KeyPair;
 use AcmePhp\Ssl\Parser\KeyParser;
+use AcmePhp\Ssl\PrivateKey;
 use AcmePhp\Ssl\Signer\DataSigner;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
@@ -277,5 +279,33 @@ class SecureHttpClientTest extends TestCase
             new DataSigner(),
             new ServerErrorHandler()
         );
+    }
+
+    public function testJwkKeepsLeadingZeroBytesOfEcCoordinates()
+    {
+        // The y coordinate of this key starts with a zero byte
+        $privateKey = new PrivateKey('-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgxeGTaNXYEbpHASCc
+9OV+Wx9+1SDBy9hwInasofRHcPShRANCAASpGO/jGd2qLVSprt/4pHYwag5p83X4
+Cfc9XLScjoaqMABa3C3Tvdvd7QaYo/H0zi3sNj/5epjEnDkDMvuF6RWH
+-----END PRIVATE KEY-----
+');
+
+        $client = new SecureHttpClient(
+            new KeyPair($privateKey->getPublicKey(), $privateKey),
+            new Client(),
+            new Base64SafeEncoder(),
+            new KeyParser(),
+            new DataSigner(),
+            new ServerErrorHandler()
+        );
+
+        $jwk = $client->getJWK();
+        $encoder = new Base64SafeEncoder();
+
+        $this->assertSame('P-256', $jwk['crv']);
+        $this->assertSame(32, \strlen($encoder->decode($jwk['x'])));
+        $this->assertSame(32, \strlen($encoder->decode($jwk['y'])));
+        $this->assertSame("\0", $encoder->decode($jwk['y'])[0]);
     }
 }

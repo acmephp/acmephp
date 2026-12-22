@@ -109,12 +109,15 @@ class SecureHttpClient
                 ];
 
             case OPENSSL_KEYTYPE_EC:
+                // OpenSSL drops the leading zero bytes of the coordinates, but they must have the full size of the curve
+                $length = (int) ceil($parsedKey->getBits() / 8);
+
                 return [
                     // this order matters
                     'crv' => 'P-'.$parsedKey->getBits(),
                     'kty' => 'EC',
-                    'x' => $this->base64Encoder->encode($parsedKey->getDetail('x')),
-                    'y' => $this->base64Encoder->encode($parsedKey->getDetail('y')),
+                    'x' => $this->base64Encoder->encode(str_pad($parsedKey->getDetail('x'), $length, "\0", STR_PAD_LEFT)),
+                    'y' => $this->base64Encoder->encode(str_pad($parsedKey->getDetail('y'), $length, "\0", STR_PAD_LEFT)),
                 ];
 
             default:

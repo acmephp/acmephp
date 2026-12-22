@@ -27,5 +27,6 @@ RUN echo "date.timezone = UTC" > /etc/php83/conf.d/symfony.ini \
  && echo "opcache.file_update_protection=0" >> /etc/php83/conf.d/opcache.ini \
  && mkdir /tmp/opcache
 
-ENTRYPOINT ["/srv/bin/acme"]
+# Alpine only provides "php" for its default PHP version, so call php83 directly
+ENTRYPOINT ["php83", "/srv/bin/acme"]
 CMD ["list"]
