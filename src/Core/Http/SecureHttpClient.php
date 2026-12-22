@@ -36,6 +36,8 @@ use Psr\Http\Message\ResponseInterface;
  */
 class SecureHttpClient
 {
+    private const MAX_BAD_NONCE_RETRIES = 5;
+
     /**
      * @var KeyPair
      */
@@ -107,12 +109,15 @@ class SecureHttpClient
                 ];
 
             case OPENSSL_KEYTYPE_EC:
+                // OpenSSL drops the leading zero bytes of the coordinates, but they must have the full size of the curve
+                $length = (int) ceil($parsedKey->getBits() / 8);
+
                 return [
                     // this order matters
                     'crv' => 'P-'.$parsedKey->getBits(),
                     'kty' => 'EC',
-                    'x' => $this->base64Encoder->encode($parsedKey->getDetail('x')),
-                    'y' => $this->base64Encoder->encode($parsedKey->getDetail('y')),
+                    'x' => $this->base64Encoder->encode(str_pad($parsedKey->getDetail('x'), $length, "\0", STR_PAD_LEFT)),
+                    'y' => $this->base64Encoder->encode(str_pad($parsedKey->getDetail('y'), $length, "\0", STR_PAD_LEFT)),
                 ];
 
             default:
@@ -187,7 +192,7 @@ class SecureHttpClient
      * Send a request encoded in the format defined by the ACME protocol
      * and its content (optionally parsed as JSON).
      *
-     * @return array|string Array of parsed JSON if $returnJson = true, string otherwise
+     * @return ($returnJson is true ? array : string) Array of parsed JSON if $returnJson = true, string otherwise
      *
      * @throws AcmeCoreClientException when an error occured during response parsing
      * @throws ExpectedJsonException   when $returnJson = true and the response is not valid JSON
@@ -224,7 +229,7 @@ class SecureHttpClient
      */
     public function rawRequest(string $method, string $endpoint, array $data = [], bool $acceptJson = false): ResponseInterface
     {
-        $call = function () use ($method, $endpoint, $data, $acceptJson) {
+        $call = function (array $data) use ($method, $endpoint, $acceptJson) {
             $request = $this->createRequest($method, $endpoint, $data, $acceptJson);
             try {
                 $this->lastResponse = $this->httpClient->send($request);
@@ -235,13 +240,20 @@ class SecureHttpClient
             return $request;
         };
 
-        try {
-            $call();
-        } catch (BadNonceServerException $e) {
-            $call();
-        }
+        for ($retries = 0;; ++$retries) {
+            try {
+                $call($data);
 
-        return $this->lastResponse;
+                return $this->lastResponse;
+            } catch (BadNonceServerException $e) {
+                if ($retries >= self::MAX_BAD_NONCE_RETRIES || !isset($data['protected'], $data['payload'])) {
+                    throw $e;
+                }
+
+                // The nonce is part of the signed content: the request has to be signed again with a fresh one.
+                $data = $this->renewNonce($data);
+            }
+        }
     }
 
     public function setAccountKeyPair(KeyPair $keyPair)
@@ -298,13 +310,6 @@ class SecureHttpClient
             throw new \InvalidArgumentException('The property "alg" is required in the protected array');
         }
 
-        $alg = $protected['alg'];
-
-        $privateKey = $this->accountKeyPair->getPrivateKey();
-        list($algorithm, $format) = $this->extractSignOptionFromJWSAlg($alg);
-
-        $encodedProtected = $this->base64Encoder->encode(json_encode($protected, JSON_UNESCAPED_SLASHES));
-
         if (null === $payload) {
             $encodedPayload = '';
         } elseif ([] === $payload) {
@@ -312,6 +317,27 @@ class SecureHttpClient
         } else {
             $encodedPayload = $this->base64Encoder->encode(json_encode($payload, JSON_UNESCAPED_SLASHES));
         }
+
+        return $this->signEncodedPayload($protected, $encodedPayload);
+    }
+
+    /**
+     * Sign again an already signed request, using a fresh nonce.
+     */
+    private function renewNonce(array $data): array
+    {
+        $protected = JsonDecoder::decode($this->base64Encoder->decode($data['protected']), true);
+        $protected['nonce'] = $this->getNonce();
+
+        return $this->signEncodedPayload($protected, $data['payload']);
+    }
+
+    private function signEncodedPayload(array $protected, string $encodedPayload): array
+    {
+        $privateKey = $this->accountKeyPair->getPrivateKey();
+        list($algorithm, $format) = $this->extractSignOptionFromJWSAlg($protected['alg']);
+
+        $encodedProtected = $this->base64Encoder->encode(json_encode($protected, JSON_UNESCAPED_SLASHES));
 
         $signature = $this->base64Encoder->encode(
             $this->dataSigner->signData($encodedProtected.'.'.$encodedPayload, $privateKey, $algorithm, $format)

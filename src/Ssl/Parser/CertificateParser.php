@@ -30,9 +30,6 @@ class CertificateParser
             throw new CertificateParsingException(sprintf('Fail to parse certificate with error: %s', openssl_error_string()));
         }
 
-        if (!isset($rawData['subject']['CN'])) {
-            throw new CertificateParsingException('Missing expected key "subject.cn" in certificate');
-        }
         if (!isset($rawData['serialNumber'])) {
             throw new CertificateParsingException('Missing expected key "serialNumber" in certificate');
         }
@@ -62,9 +59,15 @@ class CertificateParser
             );
         }
 
+        // The common name is optional: some CAs only fill the subject alternative names.
+        $subject = $rawData['subject']['CN'] ?? array_values($subjectAlternativeName)[0] ?? null;
+        if (null === $subject) {
+            throw new CertificateParsingException('Missing expected key "subject.cn" or "extensions.subjectAltName" in certificate');
+        }
+
         return new ParsedCertificate(
             $certificate,
-            $rawData['subject']['CN'],
+            $subject,
             isset($rawData['issuer']['CN']) ? $rawData['issuer']['CN'] : null,
             $rawData['subject'] === $rawData['issuer'],
             new \DateTime('@'.$rawData['validFrom_time_t']),

@@ -7,6 +7,7 @@ RUN apk add --no-cache \
     php83-openssl \
     php83-dom \
     php83-mbstring \
+    php83-iconv \
     php83-json \
     php83-ctype \
     php83-posix \
@@ -27,5 +28,6 @@ RUN echo "date.timezone = UTC" > /etc/php83/conf.d/symfony.ini \
  && echo "opcache.file_update_protection=0" >> /etc/php83/conf.d/opcache.ini \
  && mkdir /tmp/opcache
 
-ENTRYPOINT ["/srv/bin/acme"]
+# Alpine only provides "php" for its default PHP version, so call php83 directly
+ENTRYPOINT ["php83", "/srv/bin/acme"]
 CMD ["list"]
