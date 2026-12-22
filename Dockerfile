@@ -7,6 +7,7 @@ RUN apk add --no-cache \
     php83-openssl \
     php83-dom \
     php83-mbstring \
+    php83-iconv \
     php83-json \
     php83-ctype \
     php83-posix \
